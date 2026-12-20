@@ -1,12 +1,29 @@
 
 const express = require("express");
-
 const router = express.Router();
 
-// Financial year calculation (April to March)
-function getFinancialYear(date = new Date()) {
-  const year = date.getFullYear();
-  const month = date.getMonth();
+function getRows(database, query) {
+  const result = database.exec(query);
+
+  if (!result.length) return [];
+
+  const columns = result[0].columns;
+
+  return result[0].values.map(row => {
+    const obj = {};
+
+    columns.forEach((column, index) => {
+      obj[column] = row[index];
+    });
+
+    return obj;
+  });
+}
+
+function getFinancialYear() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
 
   const startYear = month >= 3 ? year : year - 1;
   const endYear = startYear + 1;
@@ -14,90 +31,118 @@ function getFinancialYear(date = new Date()) {
   return `${startYear}-${String(endYear).slice(-2)}`;
 }
 
-// Round amount to 2 decimal places
-function round(value) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+function validateInvoice(body) {
+  const {
+    clientName,
+    items,
+    gstRate
+  } = body;
+
+  if (!clientName || !clientName.trim()) {
+    return "Customer name is required.";
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return "Please add at least one invoice item.";
+  }
+
+  const rate = Number(gstRate);
+
+  if (![0, 5, 12, 18, 28].includes(rate)) {
+    return "Invalid GST rate.";
+  }
+
+  for (const item of items) {
+    if (
+      !item.description ||
+      !item.description.trim() ||
+      !Number.isInteger(Number(item.quantity)) ||
+      Number(item.quantity) <= 0 ||
+      !Number.isFinite(Number(item.unitPrice)) ||
+      Number(item.unitPrice) <= 0
+    ) {
+      return "Please enter a valid description, quantity and unit price.";
+    }
+  }
+
+  return null;
 }
 
-// Create invoice
-router.post("/", (req, res) => {
+function calculateInvoice(body) {
+  const {
+    items,
+    gstRate,
+    isInterstate
+  } = body;
+
+  const rate = Number(gstRate);
+
+  const subtotal = items.reduce((sum, item) => {
+    return sum + Number(item.quantity) * Number(item.unitPrice);
+  }, 0);
+
+  const totalGST = subtotal * rate / 100;
+
+  const cgst = isInterstate ? 0 : totalGST / 2;
+  const sgst = isInterstate ? 0 : totalGST / 2;
+  const igst = isInterstate ? totalGST : 0;
+
+  const total = subtotal + totalGST;
+
+  return {
+    subtotal,
+    rate,
+    cgst,
+    sgst,
+    igst,
+    total
+  };
+}
+
+// CREATE INVOICE
+router.post("/", async (req, res) => {
   try {
+    const database = req.app.locals.database;
+
+    const validationError = validateInvoice(req.body);
+
+    if (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError
+      });
+    }
+
     const {
       clientName,
       clientEmail,
       clientAddress,
       placeOfSupply,
-      items,
-      gstRate,
-      isInterstate
+      items
     } = req.body;
-
-    // Validate required fields
-    if (
-      !clientName ||
-      !Array.isArray(items) ||
-      items.length === 0 ||
-      !Number.isFinite(gstRate) ||
-      gstRate < 0 ||
-      gstRate > 100 ||
-      typeof isInterstate !== "boolean"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide valid client, items, GST rate and supply type."
-      });
-    }
-
-    // Validate invoice items
-    for (const item of items) {
-      if (
-        typeof item.description !== "string" ||
-        !item.description.trim() ||
-        !Number.isSafeInteger(item.quantity) ||
-        item.quantity <= 0 ||
-        !Number.isFinite(item.unitPrice) ||
-        item.unitPrice < 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Each item needs a description, positive quantity and valid unit price."
-        });
-      }
-    }
-
-    const { db, saveDatabase } = req.app.locals.database;
 
     const financialYear = getFinancialYear();
 
-    // Generate sequential invoice number
-    const countResult = db.exec(
-      "SELECT COUNT(*) AS total FROM invoices WHERE financial_year = ?",
-      [financialYear]
+    const existing = getRows(
+      database,
+      `SELECT invoice_number
+       FROM invoices
+       WHERE financial_year = '${financialYear}'`
     );
 
-    const count = countResult[0].values[0][0];
+    const highestNumber = existing.reduce((max, invoice) => {
+      const match = invoice.invoice_number.match(/\/(\d+)$/);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+
+    const nextNumber = highestNumber + 1;
+
     const invoiceNumber =
-      `QB/${financialYear}/${String(count + 1).padStart(3, "0")}`;
+      `QB/${financialYear}/${String(nextNumber).padStart(3, "0")}`;
 
-    // Calculate subtotal
-    const subtotal = round(
-      items.reduce(
-        (sum, item) => sum + item.quantity * item.unitPrice,
-        0
-      )
-    );
+    const calculations = calculateInvoice(req.body);
 
-    // Calculate GST
-    const totalGST = round(subtotal * gstRate / 100);
-
-    const cgst = isInterstate ? 0 : round(totalGST / 2);
-    const sgst = isInterstate ? 0 : round(totalGST - cgst);
-    const igst = isInterstate ? totalGST : 0;
-
-    const total = round(subtotal + totalGST);
-
-    // Store invoice in SQLite
-    db.run(
+    database.run(
       `INSERT INTO invoices (
         invoice_number,
         financial_year,
@@ -121,109 +166,98 @@ router.post("/", (req, res) => {
         clientAddress || "",
         placeOfSupply || "",
         JSON.stringify(items),
-        subtotal,
-        gstRate,
-        cgst,
-        sgst,
-        igst,
-        total
+        calculations.subtotal,
+        calculations.rate,
+        calculations.cgst,
+        calculations.sgst,
+        calculations.igst,
+        calculations.total
       ]
     );
 
-    saveDatabase();
+    const inserted = getRows(
+      database,
+      "SELECT last_insert_rowid() AS id"
+    );
 
-    res.status(201).json({
+    database.saveDatabase();
+
+    console.log("Invoice created:", invoiceNumber);
+
+    return res.status(201).json({
       success: true,
       message: "Invoice created successfully!",
       invoice: {
+        id: inserted[0].id,
         invoiceNumber,
-        financialYear,
         clientName,
-        items,
-        subtotal,
-        gstRate,
-        cgst,
-        sgst,
-        igst,
-        total
+        ...calculations
       }
     });
 
   } catch (error) {
-    console.error("Invoice creation error:", error);
+    console.error("CREATE invoice error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to create invoice."
+      message: "Unable to create invoice.",
+      error: error.message
     });
   }
 });
 
-// Get latest 20 invoices
-router.get("/", (req, res) => {
+// GET ALL INVOICES
+router.get("/", async (req, res) => {
   try {
-    const { db } = req.app.locals.database;
+    const database = req.app.locals.database;
 
-    const result = db.exec(
-      `SELECT * FROM invoices ORDER BY id DESC LIMIT 20`
+    const invoices = getRows(
+      database,
+      "SELECT * FROM invoices ORDER BY id DESC LIMIT 20"
     );
-
-    const invoices = result.length
-      ? result[0].values.map(row => {
-          const keys = result[0].columns;
-          const invoice = {};
-
-          keys.forEach((key, index) => {
-            invoice[key] = row[index];
-          });
-
-          invoice.items = JSON.parse(invoice.items);
-          return invoice;
-        })
-      : [];
 
     res.json({
       success: true,
-      count: invoices.length,
       invoices
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("GET invoices error:", error);
 
     res.status(500).json({
       success: false,
-      message: "Failed to retrieve invoices."
+      message: "Unable to retrieve invoices.",
+      error: error.message
     });
   }
 });
 
-// Get a single invoice by ID
-router.get("/:id", (req, res) => {
+// GET INVOICE BY ID
+router.get("/:id", async (req, res) => {
   try {
-    const { db } = req.app.locals.database;
+    const database = req.app.locals.database;
+    const id = Number(req.params.id);
 
-    const result = db.exec(
-      "SELECT * FROM invoices WHERE id = ?",
-      [Number(req.params.id)]
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid invoice ID."
+      });
+    }
+
+    const invoices = getRows(
+      database,
+      `SELECT * FROM invoices WHERE id = ${id}`
     );
 
-    if (!result.length || !result[0].values.length) {
+    if (!invoices.length) {
       return res.status(404).json({
         success: false,
         message: "Invoice not found."
       });
     }
 
-    const keys = result[0].columns;
-    const row = result[0].values[0];
-
-    const invoice = {};
-
-    keys.forEach((key, index) => {
-      invoice[key] = row[index];
-    });
-
+    const invoice = invoices[0];
     invoice.items = JSON.parse(invoice.items);
 
     res.json({
@@ -232,9 +266,162 @@ router.get("/:id", (req, res) => {
     });
 
   } catch (error) {
+    console.error("GET invoice by ID error:", error);
+
     res.status(500).json({
       success: false,
-      message: "Failed to retrieve invoice."
+      message: "Unable to retrieve invoice.",
+      error: error.message
+    });
+  }
+});
+
+// UPDATE INVOICE
+router.put("/:id", async (req, res) => {
+  try {
+    const database = req.app.locals.database;
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid invoice ID."
+      });
+    }
+
+    const existing = getRows(
+      database,
+      `SELECT * FROM invoices WHERE id = ${id}`
+    );
+
+    if (!existing.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Invoice not found."
+      });
+    }
+
+    const validationError = validateInvoice(req.body);
+
+    if (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError
+      });
+    }
+
+    const {
+      clientName,
+      clientEmail,
+      clientAddress,
+      placeOfSupply,
+      items
+    } = req.body;
+
+    const calculations = calculateInvoice(req.body);
+
+    database.run(
+      `UPDATE invoices SET
+        client_name = ?,
+        client_email = ?,
+        client_address = ?,
+        place_of_supply = ?,
+        items = ?,
+        subtotal = ?,
+        gst_rate = ?,
+        cgst = ?,
+        sgst = ?,
+        igst = ?,
+        total = ?
+       WHERE id = ?`,
+      [
+        clientName.trim(),
+        clientEmail || "",
+        clientAddress || "",
+        placeOfSupply || "",
+        JSON.stringify(items),
+        calculations.subtotal,
+        calculations.rate,
+        calculations.cgst,
+        calculations.sgst,
+        calculations.igst,
+        calculations.total,
+        id
+      ]
+    );
+
+    database.saveDatabase();
+
+    console.log("Invoice updated:", existing[0].invoice_number);
+
+    return res.json({
+      success: true,
+      message: "Invoice updated successfully!",
+      invoice: {
+        id,
+        invoiceNumber: existing[0].invoice_number,
+        clientName,
+        ...calculations
+      }
+    });
+
+  } catch (error) {
+    console.error("UPDATE invoice error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update invoice.",
+      error: error.message
+    });
+  }
+});
+
+// DELETE INVOICE
+router.delete("/:id", async (req, res) => {
+  try {
+    const database = req.app.locals.database;
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid invoice ID."
+      });
+    }
+
+    const existing = getRows(
+      database,
+      `SELECT id, invoice_number FROM invoices WHERE id = ${id}`
+    );
+
+    if (!existing.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Invoice not found."
+      });
+    }
+
+    database.run(
+      "DELETE FROM invoices WHERE id = ?",
+      [id]
+    );
+
+    database.saveDatabase();
+
+    console.log("Invoice deleted:", existing[0].invoice_number);
+
+    return res.json({
+      success: true,
+      message: "Invoice deleted successfully!"
+    });
+
+  } catch (error) {
+    console.error("DELETE invoice error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to delete invoice.",
+      error: error.message
     });
   }
 });

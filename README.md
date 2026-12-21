@@ -1,32 +1,47 @@
 # QuickBill SaaS – GST Invoice Generator
 
-QuickBill SaaS is a full-stack GST invoice generator web application designed to help businesses create and manage invoices.
+## Project Overview
+
+QuickBill SaaS is a full-stack GST-compliant invoice generation web application designed to help business owners create, manage and track invoices.
+
+Users can enter customer details, add invoice line items, select GST rates and generate professionally formatted invoices. Invoice records are stored in a SQLite database and displayed on the dashboard.
 
 ## Technologies Used
 
+### Frontend
 - React.js
 - Vite
+- React Router
+- CSS
+- Lucide React
+
+### Backend
 - Node.js
 - Express.js
 - SQLite (sql.js)
-- CSS
-- React Router
-- Supertest
+
+### Testing
 - Node.js Test Runner
+- Supertest
 
 ## Features
 
-- Dashboard
-- Create Invoice page
-- Invoice History page
-- Backend REST APIs
-- SQLite database storage
-- Automatic sequential invoice numbering
-- Financial year-based invoice numbers
-- GST calculation (CGST, SGST and IGST)
-- Retrieve latest 20 invoices
-- Individual invoice retrieval
-- Automated API tests
+- Responsive dashboard displaying the latest 20 invoices.
+- Create invoices with customer details and line items.
+- Automatic subtotal and GST calculations.
+- CGST and SGST for intra-state transactions.
+- IGST for interstate transactions.
+- Sequential invoice numbering with financial year prefix.
+- Invoice preview.
+- Download invoices as PDF using Chrome print.
+- View invoice history.
+- Search invoices.
+- Edit existing invoices.
+- Delete invoices.
+- SQLite database storage.
+- Backend REST API integration.
+- Loading states and error handling.
+- Backend connection and retry functionality.
 
 ## Project Structure
 
@@ -43,21 +58,53 @@ QuickBill-SaaS/
 │   ├── server.js
 │   └── package.json
 ├── frontend/
-│   └── src/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── App.css
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
 ├── .gitignore
 └── README.md
 ```
 
 ## Installation and Setup
 
+### Prerequisites
+
+Install the following before running the application:
+
+- Node.js
+- npm
+- Visual Studio Code
+- Google Chrome
+
 ### 1. Clone the repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/thanusha449/QuickBill-SaaS.git
 cd QuickBill-SaaS
 ```
 
-### 2. Install frontend dependencies
+### 2. Install and start the backend
+
+Open a terminal:
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+The backend runs at:
+
+http://localhost:5000
+
+### 3. Install and start the frontend
+
+Open a second terminal:
 
 ```bash
 cd frontend
@@ -65,73 +112,102 @@ npm install
 npm run dev
 ```
 
-Frontend URL: http://localhost:5173
+The frontend runs at:
 
-### 3. Install backend dependencies
+http://localhost:5173
 
-Open another terminal:
+Keep both terminals running while using the application.
 
-```bash
-cd backend
-npm install
-npm run dev
-```
+## How to Use QuickBill
 
-Backend URL: http://localhost:5000
+1. Open http://localhost:5173 in Google Chrome.
+2. View the dashboard and existing invoice records.
+3. Select Create Invoice.
+4. Enter customer details and invoice line items.
+5. Select the applicable GST rate.
+6. Save the invoice.
+7. View the generated invoice number and calculated GST.
+8. Open the invoice preview.
+9. Use the PDF download option to print or save the invoice as PDF.
+10. Use Invoice History to search, view, edit or delete invoices.
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | / | Welcome message |
+| GET | / | Backend welcome message |
 | GET | /api/health | Backend health check |
 | POST | /api/invoices | Create an invoice |
 | GET | /api/invoices | Retrieve latest 20 invoices |
 | GET | /api/invoices/:id | Retrieve a particular invoice |
+| PUT | /api/invoices/:id | Update an invoice |
+| DELETE | /api/invoices/:id | Delete an invoice |
 
 ## GST Calculation
 
-The application supports:
+QuickBill supports the following GST calculations:
 
-- CGST and SGST for intra-state transactions.
-- IGST for interstate transactions.
-- Automatic calculation of subtotal and final invoice total.
+- **Intra-state transactions:** CGST and SGST are calculated separately.
+- **Interstate transactions:** IGST is calculated.
+- Subtotal is calculated from invoice line items.
+- The final invoice total includes the applicable GST.
+
+## Invoice Numbering
+
+Invoices are numbered sequentially using the financial year prefix.
+
+Example:
+
+- QB/2026-27/001
+- QB/2026-27/002
+- QB/2026-27/003
 
 ## Database
 
-SQLite is used to store invoice information, including:
+QuickBill uses SQLite through sql.js to store invoice records.
 
-- Invoice number
-- Client details
-- Invoice items
-- GST details
-- Subtotal and total
-- Creation date
+Stored information includes:
 
-Invoice numbering follows the financial year format:
+- Invoice number and financial year.
+- Customer name, email and address.
+- Place of supply.
+- Invoice line items.
+- GST rate and GST amounts.
+- Subtotal and final total.
+- Invoice creation date.
 
-`QB/YYYY-YY/001`
+Invoice records remain stored when the frontend and backend servers are restarted.
 
 ## Automated Testing
 
-Run the backend tests:
+Run backend tests from the backend directory:
 
 ```bash
-cd backend
 npm test
 ```
 
-The automated tests cover the backend health-check endpoint and invoice-list endpoint.
+Automated API tests cover the backend health-check and invoice-list endpoints.
 
-## Local URLs
+## Local Application URLs
 
 - Frontend: http://localhost:5173
 - Backend: http://localhost:5000
-- Health Check: http://localhost:5000/api/health
+- Backend Health Check: http://localhost:5000/api/health
 - Invoice API: http://localhost:5000/api/invoices
 
 ## Project Progress
 
-- Week 1: Project setup, UI skeleton, navigation and initial backend setup – Approved.
-- Week 2: Backend APIs, SQLite database, GST calculations and automated tests – Implementation completed; milestone submission pending.
-- Week 4: Full integration and deployment – Pending.
+- Week 1: Project setup, initial frontend interface and navigation – Approved.
+- Week 2: Backend APIs, SQLite integration and automated tests – Approved.
+- Week 3: Frontend integration, invoice functionality, error handling and responsive layout – Approved.
+- Week 4: Final packaging, project presentation and reflection – In progress.
+
+## Conclusion
+
+QuickBill SaaS provides a functional web-based invoice management solution with GST calculations, sequential invoice numbering, PDF invoice generation and persistent SQLite storage.
+
+The application is designed to run locally and can be reviewed through its browser-based interface.
+
+## GitHub Repository
+
+https://github.com/thanusha449/QuickBill-SaaS

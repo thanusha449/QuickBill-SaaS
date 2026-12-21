@@ -1,0 +1,29 @@
+QUICKBILL SaaS – FINAL PROJECT PACKAGE
+
+Welcome to QuickBill SaaS, a GST-compliant invoice generation and management web application.
+
+START HERE:
+
+1. Open README.md in the main project folder for installation and startup instructions.
+2. Start the backend server from the backend folder.
+3. Start the frontend server from the frontend folder.
+4. Open http://localhost:5173 in Google Chrome.
+
+APPLICATION FEATURES:
+
+- Create and manage GST invoices.
+- Automatic CGST, SGST and IGST calculations.
+- Sequential invoice numbering with financial year prefix.
+- Dashboard displaying the latest 20 invoices.
+- Invoice history, search, editing and deletion.
+- Invoice preview and PDF download.
+- SQLite database storage.
+
+TECHNOLOGY STACK:
+
+React, Vite, Node.js, Express.js and SQLite.
+
+GitHub Repository:
+https://github.com/thanusha449/QuickBill-SaaS
+
+Thank you for reviewing QuickBill SaaS.

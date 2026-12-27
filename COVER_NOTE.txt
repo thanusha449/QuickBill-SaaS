@@ -16,7 +16,7 @@ APPLICATION FEATURES:
 - Sequential invoice numbering with financial year prefix.
 - Dashboard displaying the latest 20 invoices.
 - Invoice history, search, editing and deletion.
-- Invoice preview and PDF download.
+- Invoice preview and A4 Print / Save as PDF (via Chrome).
 - SQLite database storage.
 
 TECHNOLOGY STACK:
